@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>연결률 끝판왕 · 접속</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f6fa; color: #1d2433;
+         font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  .box { width: min(420px, calc(100% - 40px)); background: #fff; border: 1px solid #e1e6ef; border-radius: 14px; padding: 28px 26px; text-align: center; }
+  h1 { font-size: 19px; margin: 0 0 6px; }
+  p { margin: 8px 0; font-size: 14px; line-height: 1.6; color: #4a5468; }
+  .spin { width: 26px; height: 26px; margin: 16px auto 4px; border: 3px solid #dbe4f5; border-top-color: #2f6fde; border-radius: 50%; animation: s 0.9s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  button { margin-top: 12px; padding: 9px 18px; border: 0; border-radius: 8px; background: #2f6fde; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+  .err .spin { display: none; }
+  .hide { display: none; }
+  small { display: block; margin-top: 14px; color: #8a93a6; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="box" id="box">
+  <h1>연결률 끝판왕</h1>
+  <div class="spin"></div>
+  <p id="msg">서버에 연결하는 중이에요…</p>
+  <button id="retry" class="hide" type="button">다시 연결</button>
+  <small>이 주소를 즐겨찾기 해 두세요. 접속 주소가 바뀌어도 여기서 자동으로 찾아 들어가요.</small>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('box'), msg = document.getElementById('msg'), retry = document.getElementById('retry');
+  var timer = null;
+  function fail(text) {
+    box.className = 'box err'; msg.textContent = text; retry.className = '';
+    clearTimeout(timer); timer = setTimeout(go, 30000);   // 30초마다 알아서 다시 시도
+  }
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
+  function go() {
+    box.className = 'box'; msg.textContent = '서버에 연결하는 중이에요…'; retry.className = 'hide';
+    withTimeout(fetch('connection.json?t=' + Date.now(), { cache: 'no-store' }), 10000)
+      .then(function (r) { if (!r.ok) throw new Error('no file'); return r.json(); })
+      .then(function (c) {
+        var url = String(c && c.url || '');
+        if (!/^https:\/\/[-a-z0-9]+\.trycloudflare\.com$/.test(url)) throw new Error('bad url');
+        // 서버가 살아 있는지 먼저 확인 (응답 내용은 읽지 않음)
+        return withTimeout(fetch(url + '/api/me', { mode: 'no-cors', cache: 'no-store' }), 12000).then(function () { location.replace(url + '/'); });
+      })
+      .catch(function () {
+        fail('지금은 서버에 연결할 수 없어요. 서버 PC가 꺼져 있거나 연결을 새로 잡는 중일 수 있어요. (보통 2~3분 안에 다시 열려요)');
+      });
+  }
+  retry.onclick = go;
+  go();
+})();
+</script>
+</body>
+</html>
