@@ -19,6 +19,8 @@
   .err .spin { display: none; }
   .hide { display: none; }
   small { display: block; margin-top: 14px; color: #8a93a6; font-size: 12px; }
+  /* 대시보드를 이 화면 안에 꽉 채워 보여 줌 → 주소창은 항상 이 고정 주소 */
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 </style>
 </head>
 <body>
@@ -27,31 +29,49 @@
   <div class="spin"></div>
   <p id="msg">서버에 연결하는 중이에요…</p>
   <button id="retry" class="hide" type="button">다시 연결</button>
-  <small>이 주소를 즐겨찾기 해 두세요. 접속 주소가 바뀌어도 여기서 자동으로 찾아 들어가요.</small>
+  <small>이 주소를 즐겨찾기 해 두세요. 서버 연결이 바뀌어도 이 주소 그대로 열려요.</small>
 </div>
 <script>
 (function () {
   var box = document.getElementById('box'), msg = document.getElementById('msg'), retry = document.getElementById('retry');
-  var timer = null;
+  var timer = null, frame = null, current = '';
   function fail(text) {
+    if (frame) { frame.remove(); frame = null; current = ''; }
     box.className = 'box err'; msg.textContent = text; retry.className = '';
     clearTimeout(timer); timer = setTimeout(go, 30000);   // 30초마다 알아서 다시 시도
   }
   function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
-  function go() {
-    box.className = 'box'; msg.textContent = '서버에 연결하는 중이에요…'; retry.className = 'hide';
-    withTimeout(fetch('connection.json?t=' + Date.now(), { cache: 'no-store' }), 10000)
+  function readUrl() {
+    return withTimeout(fetch('connection.json?t=' + Date.now(), { cache: 'no-store' }), 10000)
       .then(function (r) { if (!r.ok) throw new Error('no file'); return r.json(); })
       .then(function (c) {
         var url = String(c && c.url || '');
-        if (!/^https:\/\/[-a-z0-9]+\.trycloudflare\.com$/.test(url)) throw new Error('bad url');
+        if (!/^https://[-a-z0-9]+.trycloudflare.com$/.test(url)) throw new Error('bad url');
+        return url;
+      });
+  }
+  function show(url) {
+    current = url;
+    if (!frame) { frame = document.createElement('iframe'); frame.title = '연결률 끝판왕'; document.body.appendChild(frame); }
+    frame.src = url + '/';
+  }
+  function go() {
+    clearTimeout(timer);
+    box.className = 'box'; msg.textContent = '서버에 연결하는 중이에요…'; retry.className = 'hide';
+    readUrl()
+      .then(function (url) {
         // 서버가 살아 있는지 먼저 확인 (응답 내용은 읽지 않음)
-        return withTimeout(fetch(url + '/api/me', { mode: 'no-cors', cache: 'no-store' }), 12000).then(function () { location.replace(url + '/'); });
+        return withTimeout(fetch(url + '/api/me', { mode: 'no-cors', cache: 'no-store' }), 12000).then(function () { show(url); });
       })
       .catch(function () {
         fail('지금은 서버에 연결할 수 없어요. 서버 PC가 꺼져 있거나 연결을 새로 잡는 중일 수 있어요. (보통 2~3분 안에 다시 열려요)');
       });
   }
+  // 보는 중에 서버 연결이 바뀌면(서버 PC 재시작 등) 1분 안에 새 연결로 바꿔 끼움 → 다시 로그인만 하면 됨
+  setInterval(function () {
+    if (!frame) return;
+    readUrl().then(function (url) { if (url !== current) go(); }).catch(function () { /* 다음에 다시 */ });
+  }, 60000);
   retry.onclick = go;
   go();
 })();
