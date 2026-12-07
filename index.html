@@ -46,7 +46,7 @@
       .then(function (r) { if (!r.ok) throw new Error('no file'); return r.json(); })
       .then(function (c) {
         var url = String(c && c.url || '');
-        if (!/^https://[-a-z0-9]+.trycloudflare.com$/.test(url)) throw new Error('bad url');
+        if (!/^https:\/\/[-a-z0-9]+\.trycloudflare\.com$/.test(url)) throw new Error('bad url');
         return url;
       });
   }
